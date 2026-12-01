@@ -110,16 +110,16 @@ alembic upgrade head
 ## 5. Run the Backend Server
 
 ```bash
-python run.py
+python -m uvicorn app.main:app --reload
 # or
-uvicorn main:app --host 127.0.0.1 --port 8000 --reload
+python run.py
 ```
 
 ## 6. API Documentation
 
-- **Swagger UI**: http://127.0.0.1:8000/api/docs
+- **Swagger UI**: http://127.0.0.1:8000/docs (also http://127.0.0.1:8000/api/docs)
 - **ReDoc**: http://127.0.0.1:8000/api/redoc
-- **Health Check**: http://127.0.0.1:8000/api/health
+- **Health Check**: http://127.0.0.1:8000/health (also http://127.0.0.1:8000/api/health)
 
 ## 7. Run Automated Tests
 

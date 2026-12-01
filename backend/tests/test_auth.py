@@ -100,7 +100,10 @@ def test_role_based_user_management(
 
 def test_docs_and_health_endpoints(client: TestClient):
     assert client.get("/").status_code == 200
+    assert client.get("/health").json()["status"] == "ok"
     assert client.get("/api/health").json()["status"] == "ok"
+    assert client.get("/docs").status_code == 200
     assert client.get("/api/docs").status_code == 200
     assert client.get("/api/redoc").status_code == 200
+    assert client.get("/openapi.json").status_code == 200
     assert client.get("/api/openapi.json").status_code == 200
