@@ -9,7 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 import app.models  # noqa: F401 - ensure all ORM models are registered
-from app.routers import auth, courses, students, users
+from app.routers import auth, courses, students, system, users
 from config import settings
 from database import engine
 
@@ -67,6 +67,7 @@ app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(users.router, prefix="/api/users", tags=["Users"])
 app.include_router(students.router, prefix="/api/students", tags=["Students"])
 app.include_router(courses.router, prefix="/api/courses", tags=["Courses"])
+app.include_router(system.router, prefix="/api/system", tags=["System"])
 
 
 @app.get("/", tags=["Health"])

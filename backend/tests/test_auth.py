@@ -41,6 +41,18 @@ def test_user_registration_and_login_flow(client: TestClient):
     )
     assert second_admin_res.status_code == 403
 
+    # Public teacher registration is also forbidden (must be created by admin)
+    public_teacher_res = client.post(
+        "/api/auth/register",
+        json={
+            "full_name": "Public Teacher",
+            "email": "pubteacher@school.edu",
+            "password": "StrongPassword123",
+            "role": "teacher",
+        },
+    )
+    assert public_teacher_res.status_code == 403
+
     # JSON login works
     login_res = client.post(
         "/api/auth/login",
@@ -75,14 +87,28 @@ def test_role_based_user_management(
     admin_headers: dict[str, str],
     student_headers: dict[str, str],
 ):
-    # Student cannot list all users
+    # Student cannot list all users or view system info
     student_list_res = client.get("/api/users/", headers=student_headers)
     assert student_list_res.status_code == 403
+    assert client.get("/api/system/info", headers=student_headers).status_code == 403
 
-    # Admin can list users and create another admin
+    # Admin can list users, create teacher & another admin, and view system info
     admin_list_res = client.get("/api/users/", headers=admin_headers)
     assert admin_list_res.status_code == 200
     assert len(admin_list_res.json()) == 2
+
+    create_teacher_res = client.post(
+        "/api/users/",
+        headers=admin_headers,
+        json={
+            "full_name": "Dr. Grace Teacher",
+            "email": "grace.teacher@school.edu",
+            "password": "StrongPassword123",
+            "role": "teacher",
+        },
+    )
+    assert create_teacher_res.status_code == 201
+    assert create_teacher_res.json()["role"] == "teacher"
 
     create_admin_res = client.post(
         "/api/users/",
@@ -97,6 +123,21 @@ def test_role_based_user_management(
     assert create_admin_res.status_code == 201
     assert create_admin_res.json()["role"] == "admin"
 
+    # Admin system info returns live aggregates
+    sys_res = client.get("/api/system/info", headers=admin_headers)
+    assert sys_res.status_code == 200
+    assert sys_res.json()["total_teachers"] == 1
+    assert sys_res.json()["total_admins"] == 2
+
+    # User self profile update & password change
+    upd_me = client.put(
+        "/api/users/me",
+        headers=student_headers,
+        json={"full_name": "Jane Updated"},
+    )
+    assert upd_me.status_code == 200
+    assert upd_me.json()["full_name"] == "Jane Updated"
+
 
 def test_docs_and_health_endpoints(client: TestClient):
     assert client.get("/").status_code == 200
@@ -107,3 +148,12 @@ def test_docs_and_health_endpoints(client: TestClient):
     assert client.get("/api/redoc").status_code == 200
     assert client.get("/openapi.json").status_code == 200
     assert client.get("/api/openapi.json").status_code == 200
+
+
+def test_invalid_and_expired_jwt_rejected(client: TestClient):
+    from datetime import timedelta
+    from app.utils.security import create_access_token
+
+    assert client.get("/api/auth/me", headers={"Authorization": "Bearer invalid.jwt.token"}).status_code == 401
+    expired = create_access_token(subject=1, role="admin", expires_delta=timedelta(minutes=-5))
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {expired}"}).status_code == 401

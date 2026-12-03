@@ -91,7 +91,7 @@ export default function RegisterScreen() {
             ))}
           </View>
           <Text style={styles.roleHint}>
-            Note: Public administrator registration is permitted only for the initial system setup.
+            Note: Public administrator registration is permitted only for initial setup. Teacher accounts are created by an Administrator.
           </Text>
 
           <AppButton title="Create Account" onPress={handleRegister} loading={loading} />

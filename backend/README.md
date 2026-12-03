@@ -1,6 +1,6 @@
 # Student Management Backend System
 
-A FastAPI + MySQL + SQLAlchemy + Alembic backend service for managing users, students, and courses with JWT authentication and role-based access control (`admin`, `student`).
+A FastAPI + MySQL + SQLAlchemy + Alembic backend service for managing users, teachers, students, and courses with JWT authentication and role-based access control (`admin`, `teacher`, `student`).
 
 ## Project Structure
 
@@ -19,6 +19,7 @@ backend/
 │   │   ├── auth.py
 │   │   ├── courses.py
 │   │   ├── students.py
+│   │   ├── system.py
 │   │   └── users.py
 │   ├── schemas/
 │   │   ├── auth.py
@@ -34,7 +35,8 @@ backend/
 │       └── security.py
 ├── migrations/
 │   ├── versions/
-│   │   └── 0001_initial_schema.py
+│   │   ├── 0001_initial_schema.py
+│   │   └── 0002_add_teacher_role_and_course_teacher.py
 │   ├── env.py
 │   └── script.py.mako
 ├── tests/
@@ -83,6 +85,11 @@ cp .env.example .env
 Example `.env`:
 
 ```env
+APP_NAME=Student Management Backend System
+APP_VERSION=1.0.0
+DEBUG=false
+HOST=0.0.0.0
+PORT=8000
 DB_HOST=localhost
 DB_PORT=3306
 DB_USER=root
@@ -100,26 +107,19 @@ CORS_ORIGINS=*
 alembic upgrade head
 ```
 
-To generate a new migration after changing models:
-
-```bash
-alembic revision --autogenerate -m "describe change"
-alembic upgrade head
-```
-
 ## 5. Run the Backend Server
 
 ```bash
-python -m uvicorn app.main:app --reload
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 # or
 python run.py
 ```
 
 ## 6. API Documentation
 
-- **Swagger UI**: http://127.0.0.1:8000/docs (also http://127.0.0.1:8000/api/docs)
-- **ReDoc**: http://127.0.0.1:8000/api/redoc
-- **Health Check**: http://127.0.0.1:8000/health (also http://127.0.0.1:8000/api/health)
+- **Swagger UI**: `http://127.0.0.1:8000/docs` (also `http://127.0.0.1:8000/api/docs`)
+- **ReDoc**: `http://127.0.0.1:8000/api/redoc`
+- **Health Check**: `http://127.0.0.1:8000/health` (also `http://127.0.0.1:8000/api/health`)
 
 ## 7. Run Automated Tests
 

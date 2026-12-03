@@ -22,7 +22,7 @@ import type { Course, CoursePayload } from '@/types';
 export default function CourseDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { isAdmin } = useAuth();
+  const { user, isAdmin, isTeacher } = useAuth();
   const [course, setCourse] = useState<Course | null>(null);
   const [loading, setLoading] = useState(true);
   const [editVisible, setEditVisible] = useState(false);
@@ -48,6 +48,9 @@ export default function CourseDetailScreen() {
   useEffect(() => {
     void loadCourse();
   }, [loadCourse]);
+
+  const canManageEnrollments =
+    isAdmin || (isTeacher && Boolean(course?.teacher_id && course.teacher_id === user?.id));
 
   const handleUpdate = async (payload: CoursePayload) => {
     const updated = await coursesApi.update(courseId, payload);
@@ -116,20 +119,18 @@ export default function CourseDetailScreen() {
         <Text style={styles.meta}>
           {course.department} · {course.credits} Credits
         </Text>
-        {course.instructor ? (
-          <Text style={styles.meta}>Instructor: {course.instructor}</Text>
+        {course.teacher?.full_name || course.instructor ? (
+          <Text style={styles.meta}>
+            Instructor: {course.teacher?.full_name || course.instructor}
+          </Text>
         ) : null}
-        {course.description ? (
-          <Text style={styles.description}>{course.description}</Text>
-        ) : null}
+        {course.description ? <Text style={styles.description}>{course.description}</Text> : null}
       </View>
 
       <View style={styles.card}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>
-            Enrolled Students ({course.students.length})
-          </Text>
-          {isAdmin ? (
+          <Text style={styles.sectionTitle}>Enrolled Students ({course.students.length})</Text>
+          {canManageEnrollments ? (
             <TouchableOpacity onPress={() => setEnrollVisible(true)}>
               <Text style={styles.addLink}>+ Assign Student</Text>
             </TouchableOpacity>
@@ -149,7 +150,7 @@ export default function CourseDetailScreen() {
                   {student.registration_number} · {student.department}
                 </Text>
               </View>
-              {isAdmin ? (
+              {canManageEnrollments ? (
                 <TouchableOpacity onPress={() => void handleUnenroll(student.id)}>
                   <Text style={styles.removeLink}>Remove</Text>
                 </TouchableOpacity>

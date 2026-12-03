@@ -1,6 +1,7 @@
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.crud import student as student_crud
 from app.crud import user as user_crud
 from app.models.user import User, UserRole
 from app.schemas.auth import TokenResponse
@@ -24,7 +25,21 @@ def register_user(db: Session, payload: UserCreate, force_allow_admin: bool = Fa
                 detail="Administrator accounts can only be created by an existing administrator.",
             )
 
-    return user_crud.create_user(db, payload)
+    if payload.role == UserRole.TEACHER and not force_allow_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Teacher accounts can only be created by an administrator.",
+        )
+
+    user = user_crud.create_user(db, payload)
+
+    if user.role == UserRole.STUDENT:
+        existing_student = student_crud.get_student_by_email(db, user.email)
+        if existing_student and existing_student.user_id is None:
+            existing_student.user_id = user.id
+            db.commit()
+
+    return user
 
 
 def authenticate_user(db: Session, email: str, password: str) -> User:

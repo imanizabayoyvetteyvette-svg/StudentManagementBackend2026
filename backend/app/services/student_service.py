@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.crud import student as student_crud
 from app.crud import user as user_crud
 from app.models.student import Student
+from app.models.user import User, UserRole
 from app.schemas.student import StudentCreate, StudentUpdate
 
 
@@ -39,8 +40,52 @@ def register_student(db: Session, payload: StudentCreate) -> Student:
             status_code=status.HTTP_409_CONFLICT,
             detail=f"A student with email '{payload.email}' already exists.",
         )
+    if payload.user_id is None:
+        matching_user = user_crud.get_user_by_email(db, payload.email)
+        if (
+            matching_user
+            and matching_user.role == UserRole.STUDENT
+            and student_crud.get_student_by_user_id(db, matching_user.id) is None
+        ):
+            payload = payload.model_copy(update={"user_id": matching_user.id})
+
     _validate_linked_user(db, payload.user_id)
     return student_crud.create_student(db, payload)
+
+
+def ensure_can_access_student(db: Session, current_user: User, student: Student) -> None:
+    """Enforce role-based read access to a student profile."""
+    if current_user.role == UserRole.ADMIN:
+        return
+    if current_user.role == UserRole.TEACHER:
+        if student_crud.is_student_assigned_to_teacher(db, student.id, current_user.id):
+            return
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Teachers can only view students enrolled in their assigned courses.",
+        )
+    if student.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Students can only view their own academic profile.",
+        )
+
+
+def ensure_can_modify_student(db: Session, current_user: User, student: Student) -> None:
+    """Enforce role-based write access (Admin or assigned Teacher)."""
+    if current_user.role == UserRole.ADMIN:
+        return
+    if current_user.role == UserRole.TEACHER:
+        if student_crud.is_student_assigned_to_teacher(db, student.id, current_user.id):
+            return
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Teachers can only update students enrolled in their assigned courses.",
+        )
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="You do not have permission to update student records.",
+    )
 
 
 def get_student_or_404(db: Session, student_id: int) -> Student:

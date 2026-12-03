@@ -1,5 +1,5 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -11,19 +11,17 @@ import {
 } from 'react-native';
 
 import { AppButton } from '@/components/AppButton';
-import { StudentFormModal } from '@/components/StudentFormModal';
 import { Colors } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
 import { getApiErrorMessage, studentsApi } from '@/services/api';
-import type { Student, StudentPayload } from '@/types';
+import type { Student } from '@/types';
 
 export default function StudentDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { isAdmin } = useAuth();
+  const { isAdmin, isStaff } = useAuth();
   const [student, setStudent] = useState<Student | null>(null);
   const [loading, setLoading] = useState(true);
-  const [editVisible, setEditVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const studentId = Number(id);
@@ -42,14 +40,11 @@ export default function StudentDetailScreen() {
     }
   }, [studentId]);
 
-  useEffect(() => {
-    void loadStudent();
-  }, [loadStudent]);
-
-  const handleUpdate = async (payload: StudentPayload) => {
-    const updated = await studentsApi.update(studentId, payload);
-    setStudent(updated);
-  };
+  useFocusEffect(
+    useCallback(() => {
+      void loadStudent();
+    }, [loadStudent])
+  );
 
   const executeDelete = async () => {
     try {
@@ -136,28 +131,25 @@ export default function StudentDetailScreen() {
         )}
       </View>
 
-      {isAdmin ? (
+      {isStaff ? (
         <View style={styles.actions}>
           <AppButton
             title="Edit Student"
-            onPress={() => setEditVisible(true)}
+            onPress={() =>
+              router.push({ pathname: '/student/edit/[id]', params: { id: String(student.id) } })
+            }
             style={{ flex: 1 }}
           />
-          <AppButton
-            title="Delete"
-            variant="danger"
-            onPress={handleDelete}
-            style={{ flex: 1 }}
-          />
+          {isAdmin ? (
+            <AppButton
+              title="Delete"
+              variant="danger"
+              onPress={handleDelete}
+              style={{ flex: 1 }}
+            />
+          ) : null}
         </View>
       ) : null}
-
-      <StudentFormModal
-        visible={editVisible}
-        initialStudent={student}
-        onClose={() => setEditVisible(false)}
-        onSubmit={handleUpdate}
-      />
     </ScrollView>
   );
 }

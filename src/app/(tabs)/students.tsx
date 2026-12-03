@@ -12,23 +12,26 @@ import {
 
 import { AppButton } from '@/components/AppButton';
 import { AppInput } from '@/components/AppInput';
-import { StudentFormModal } from '@/components/StudentFormModal';
 import { Colors } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
 import { getApiErrorMessage, studentsApi } from '@/services/api';
-import type { Student, StudentPayload } from '@/types';
+import type { Student } from '@/types';
 
 export default function StudentsScreen() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isTeacher, isStaff } = useAuth();
   const router = useRouter();
   const [students, setStudents] = useState<Student[]>([]);
   const [search, setSearch] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [loading, setLoading] = useState(true);
-  const [modalVisible, setModalVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadStudents = useCallback(async () => {
+    if (!isStaff) {
+      setStudents([]);
+      setLoading(false);
+      return;
+    }
     setError(null);
     setLoading(true);
     try {
@@ -43,7 +46,7 @@ export default function StudentsScreen() {
     } finally {
       setLoading(false);
     }
-  }, [departmentFilter, search]);
+  }, [departmentFilter, isStaff, search]);
 
   useFocusEffect(
     useCallback(() => {
@@ -51,10 +54,22 @@ export default function StudentsScreen() {
     }, [loadStudents])
   );
 
-  const handleCreateStudent = async (payload: StudentPayload) => {
-    await studentsApi.create(payload);
-    await loadStudents();
-  };
+  if (!isStaff) {
+    return (
+      <View style={styles.restrictedBox}>
+        <Ionicons name="lock-closed-outline" size={40} color={Colors.textMuted} />
+        <Text style={styles.emptyTitle}>Staff Access Only</Text>
+        <Text style={styles.emptySub}>
+          View your own academic profile and enrolled courses on Dashboard or Profile.
+        </Text>
+        <AppButton
+          title="Go to Profile"
+          onPress={() => router.replace('/(tabs)/profile')}
+          style={{ marginTop: 14 }}
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
@@ -75,11 +90,14 @@ export default function StudentsScreen() {
           {isAdmin ? (
             <AppButton
               title="+ Add"
-              onPress={() => setModalVisible(true)}
+              onPress={() => router.push('/student/create')}
               style={{ marginLeft: 8, paddingHorizontal: 16 }}
             />
           ) : null}
         </View>
+        {isTeacher ? (
+          <Text style={styles.scopeNote}>Showing students enrolled in your assigned courses.</Text>
+        ) : null}
       </View>
 
       {error ? <Text style={styles.errorBox}>{error}</Text> : null}
@@ -99,8 +117,10 @@ export default function StudentsScreen() {
               <Text style={styles.emptyTitle}>No students found</Text>
               <Text style={styles.emptySub}>
                 {isAdmin
-                  ? 'Tap "+ Add" to register the first student.'
-                  : 'Try adjusting your search or filter.'}
+                  ? 'Tap "+ Add" to register a new student.'
+                  : isTeacher
+                    ? 'No students are enrolled in your assigned courses yet.'
+                    : 'Try adjusting your search or filter.'}
               </Text>
             </View>
           }
@@ -124,19 +144,11 @@ export default function StudentsScreen() {
               <Text style={styles.meta}>
                 {item.department} · {item.email}
               </Text>
-              <Text style={styles.meta}>
-                Courses enrolled: {item.courses.length}
-              </Text>
+              <Text style={styles.meta}>Courses enrolled: {item.courses.length}</Text>
             </TouchableOpacity>
           )}
         />
       )}
-
-      <StudentFormModal
-        visible={modalVisible}
-        onClose={() => setModalVisible(false)}
-        onSubmit={handleCreateStudent}
-      />
     </View>
   );
 }
@@ -144,6 +156,13 @@ export default function StudentsScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    backgroundColor: Colors.background,
+  },
+  restrictedBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
     backgroundColor: Colors.background,
   },
   toolbar: {
@@ -155,6 +174,12 @@ const styles = StyleSheet.create({
   filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  scopeNote: {
+    marginTop: 8,
+    fontSize: 12,
+    color: Colors.textMuted,
+    fontWeight: '600',
   },
   errorBox: {
     backgroundColor: Colors.dangerLight,
@@ -188,15 +213,14 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.card,
     borderRadius: 14,
-    padding: 14,
+    padding: 16,
     borderWidth: 1,
     borderColor: Colors.border,
     marginBottom: 10,
   },
   cardTop: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     marginBottom: 6,
   },
   name: {
@@ -205,8 +229,8 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   regNumber: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
     color: Colors.primary,
     marginTop: 2,
   },
@@ -222,7 +246,7 @@ const styles = StyleSheet.create({
     color: Colors.primaryDark,
   },
   meta: {
-    fontSize: 12,
+    fontSize: 13,
     color: Colors.textMuted,
     marginTop: 2,
   },

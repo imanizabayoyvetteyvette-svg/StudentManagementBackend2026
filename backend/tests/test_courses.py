@@ -47,8 +47,9 @@ def test_course_crud_and_student_enrollment(
     assert upd_res.status_code == 200
     assert upd_res.json()["credits"] == 5
 
-    # Register student and enroll in course
-    student_res = client.post("/api/students/", json=SAMPLE_STUDENT, headers=admin_headers)
+    # Register student linked to jane.student@school.edu and enroll in course
+    linked_student_payload = {**SAMPLE_STUDENT, "email": "jane.student@school.edu"}
+    student_res = client.post("/api/students/", json=linked_student_payload, headers=admin_headers)
     assert student_res.status_code == 201
     student_id = student_res.json()["id"]
 
@@ -68,11 +69,21 @@ def test_course_crud_and_student_enrollment(
     )
     assert dup_enroll.status_code == 409
 
-    # Student courses endpoint reflects enrollment
+    # Student can view their own courses endpoint
     student_courses = client.get(f"/api/students/{student_id}/courses", headers=student_headers)
     assert student_courses.status_code == 200
     assert len(student_courses.json()) == 1
     assert student_courses.json()[0]["course_code"] == "CSC301"
+
+    # Student cannot enroll themselves or other students
+    assert (
+        client.post(
+            f"/api/courses/{course_id}/enroll",
+            json={"student_id": student_id},
+            headers=student_headers,
+        ).status_code
+        == 403
+    )
 
     # Unenroll student
     unenroll_res = client.delete(
@@ -86,3 +97,91 @@ def test_course_crud_and_student_enrollment(
     del_res = client.delete(f"/api/courses/{course_id}", headers=admin_headers)
     assert del_res.status_code == 200
     assert client.get(f"/api/courses/{course_id}", headers=admin_headers).status_code == 404
+
+
+def test_teacher_course_permissions_and_student_pii_masking(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    student_headers: dict[str, str],
+    teacher_user_and_headers: tuple[dict, dict[str, str]],
+):
+    teacher_user, teacher_headers = teacher_user_and_headers
+
+    # Student cannot list teachers; staff can
+    assert client.get("/api/users/teachers", headers=student_headers).status_code == 403
+    teachers_res = client.get("/api/users/teachers", headers=teacher_headers)
+    assert teachers_res.status_code == 200
+    assert len(teachers_res.json()) == 1
+
+    # Admin creates two courses: one assigned to teacher_user, one unassigned
+    c1 = client.post(
+        "/api/courses/",
+        headers=admin_headers,
+        json={
+            "course_code": "CSC401",
+            "title": "Distributed Systems",
+            "credits": 4,
+            "department": "Computer Science",
+            "teacher_id": teacher_user["id"],
+        },
+    ).json()
+    c2 = client.post(
+        "/api/courses/",
+        headers=admin_headers,
+        json={
+            "course_code": "CSC402",
+            "title": "Compilers",
+            "credits": 3,
+            "department": "Computer Science",
+        },
+    ).json()
+
+    # Register two students: one linked to jane.student@school.edu, one unrelated
+    s1 = client.post(
+        "/api/students/",
+        headers=admin_headers,
+        json={**SAMPLE_STUDENT, "email": "jane.student@school.edu"},
+    ).json()
+    s2 = client.post(
+        "/api/students/",
+        headers=admin_headers,
+        json={
+            **SAMPLE_STUDENT,
+            "registration_number": "REG-2026-099",
+            "email": "other.student@school.edu",
+        },
+    ).json()
+
+    # Teacher can enroll in assigned course c1, but NOT in unassigned course c2
+    assert (
+        client.post(
+            f"/api/courses/{c1['id']}/enroll",
+            json={"student_id": s1["id"]},
+            headers=teacher_headers,
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/courses/{c2['id']}/enroll",
+            json={"student_id": s1["id"]},
+            headers=teacher_headers,
+        ).status_code
+        == 403
+    )
+
+    # Admin also enrolls s2 in c1
+    assert (
+        client.post(
+            f"/api/courses/{c1['id']}/enroll",
+            json={"student_id": s2["id"]},
+            headers=admin_headers,
+        ).status_code
+        == 200
+    )
+
+    # When Student views c1, they only see their own student summary (s1), not s2
+    student_course_view = client.get(f"/api/courses/{c1['id']}", headers=student_headers)
+    assert student_course_view.status_code == 200
+    visible_ids = [s["id"] for s in student_course_view.json()["students"]]
+    assert visible_ids == [s1["id"]]

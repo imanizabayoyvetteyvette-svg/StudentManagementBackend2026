@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
 
@@ -17,7 +18,8 @@ import { useAuth } from '@/context/AuthContext';
 import { getApiErrorMessage } from '@/services/api';
 
 export default function LoginScreen() {
-  const { login } = useAuth();
+  const { login, sessionNotice, clearSessionNotice } = useAuth();
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -25,6 +27,7 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     setError(null);
+    clearSessionNotice();
     if (!email.trim() || !password) {
       setError('Please enter your email and password.');
       return;
@@ -55,6 +58,7 @@ export default function LoginScreen() {
         </View>
 
         <View style={styles.card}>
+          {sessionNotice ? <Text style={styles.noticeText}>{sessionNotice}</Text> : null}
           {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
           <AppInput
@@ -82,6 +86,13 @@ export default function LoginScreen() {
               Create account
             </Link>
           </View>
+
+          <TouchableOpacity
+            style={styles.serverLink}
+            onPress={() => router.push('/settings')}>
+            <Ionicons name="server-outline" size={15} color={Colors.primary} />
+            <Text style={styles.serverLinkText}>Configure API Server URL</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -132,6 +143,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
+  noticeText: {
+    backgroundColor: Colors.warningLight,
+    color: Colors.warning,
+    padding: 12,
+    borderRadius: 10,
+    marginBottom: 14,
+    fontSize: 13,
+    fontWeight: '600',
+  },
   errorText: {
     backgroundColor: Colors.dangerLight,
     color: Colors.danger,
@@ -152,7 +172,19 @@ const styles = StyleSheet.create({
   },
   linkText: {
     color: Colors.primary,
-    fontWeight: '700',
     fontSize: 14,
+    fontWeight: '700',
+  },
+  serverLink: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 14,
+  },
+  serverLinkText: {
+    color: Colors.primary,
+    fontSize: 13,
+    fontWeight: '600',
   },
 });

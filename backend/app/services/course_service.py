@@ -2,9 +2,28 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.crud import course as course_crud
+from app.crud import user as user_crud
 from app.models.course import Course
+from app.models.user import User, UserRole
 from app.schemas.course import CourseCreate, CourseUpdate
 from app.services.student_service import get_student_or_404
+
+
+def _resolve_teacher(db: Session, teacher_id: int | None) -> User | None:
+    if teacher_id is None:
+        return None
+    teacher = user_crud.get_user_by_id(db, teacher_id)
+    if not teacher:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Teacher user with ID {teacher_id} was not found.",
+        )
+    if teacher.role not in (UserRole.TEACHER, UserRole.ADMIN):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Assigned course instructor must have the Teacher or Admin role.",
+        )
+    return teacher
 
 
 def create_course_record(db: Session, payload: CourseCreate) -> Course:
@@ -14,6 +33,9 @@ def create_course_record(db: Session, payload: CourseCreate) -> Course:
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Course code '{payload.course_code}' already exists.",
         )
+    teacher = _resolve_teacher(db, payload.teacher_id)
+    if teacher and not payload.instructor:
+        payload = payload.model_copy(update={"instructor": teacher.full_name})
     return course_crud.create_course(db, payload)
 
 
@@ -36,6 +58,10 @@ def update_course_record(db: Session, course_id: int, payload: CourseUpdate) -> 
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Course code '{payload.course_code}' already exists.",
             )
+    if "teacher_id" in payload.model_fields_set:
+        teacher = _resolve_teacher(db, payload.teacher_id)
+        if teacher and "instructor" not in payload.model_fields_set:
+            payload = payload.model_copy(update={"instructor": teacher.full_name})
     return course_crud.update_course(db, course, payload)
 
 
@@ -44,8 +70,25 @@ def remove_course(db: Session, course_id: int) -> None:
     course_crud.delete_course(db, course)
 
 
-def assign_student(db: Session, course_id: int, student_id: int) -> Course:
+def _ensure_can_manage_enrollment(course: Course, acting_user: User | None) -> None:
+    if acting_user is None or acting_user.role == UserRole.ADMIN:
+        return
+    if acting_user.role == UserRole.TEACHER and course.teacher_id == acting_user.id:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="You can only manage enrollments for courses assigned to you.",
+    )
+
+
+def assign_student(
+    db: Session,
+    course_id: int,
+    student_id: int,
+    acting_user: User | None = None,
+) -> Course:
     course = get_course_or_404(db, course_id)
+    _ensure_can_manage_enrollment(course, acting_user)
     student = get_student_or_404(db, student_id)
     if student in course.students:
         raise HTTPException(
@@ -55,8 +98,14 @@ def assign_student(db: Session, course_id: int, student_id: int) -> Course:
     return course_crud.enroll_student_in_course(db, course, student)
 
 
-def unassign_student(db: Session, course_id: int, student_id: int) -> Course:
+def unassign_student(
+    db: Session,
+    course_id: int,
+    student_id: int,
+    acting_user: User | None = None,
+) -> Course:
     course = get_course_or_404(db, course_id)
+    _ensure_can_manage_enrollment(course, acting_user)
     student = get_student_or_404(db, student_id)
     if student not in course.students:
         raise HTTPException(

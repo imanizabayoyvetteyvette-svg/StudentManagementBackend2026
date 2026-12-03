@@ -2,6 +2,8 @@ import re
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.user import TeacherSummary
+
 COURSE_CODE_RE = re.compile(r"^[A-Za-z0-9\-_]{2,30}$")
 
 
@@ -28,6 +30,7 @@ class CourseBase(BaseModel):
     credits: int = Field(default=3, ge=1, le=30)
     department: str = Field(..., min_length=2, max_length=120)
     instructor: str | None = Field(default=None, max_length=120)
+    teacher_id: int | None = Field(default=None, ge=1)
 
     @field_validator("course_code")
     @classmethod
@@ -69,6 +72,7 @@ class CourseUpdate(BaseModel):
     credits: int | None = Field(default=None, ge=1, le=30)
     department: str | None = Field(default=None, min_length=2, max_length=120)
     instructor: str | None = Field(default=None, max_length=120)
+    teacher_id: int | None = Field(default=None, ge=1)
 
     @field_validator("course_code")
     @classmethod
@@ -87,11 +91,12 @@ class CourseUpdate(BaseModel):
 
 
 class CourseResponse(CourseBase):
-    """Serialized course details with enrolled students."""
+    """Serialized course details with assigned teacher and enrolled students."""
 
     id: int
     created_at: datetime
     updated_at: datetime
+    teacher: TeacherSummary | None = None
     students: list[StudentSummary] = []
 
     model_config = ConfigDict(from_attributes=True)

@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.crud import course as course_crud
-from app.models.user import User
+from app.models.course import Course
+from app.models.user import User, UserRole
 from app.schemas.course import (
     CourseCreate,
     CourseListResponse,
@@ -12,10 +13,19 @@ from app.schemas.course import (
     MessageResponse,
 )
 from app.services import course_service
-from app.utils.dependencies import require_admin, require_authenticated
+from app.utils.dependencies import require_admin, require_authenticated, require_staff
 from database import get_db
 
 router = APIRouter()
+
+
+def _serialize_course_for_user(course: Course, current_user: User) -> CourseResponse:
+    """Hide other students' personal summaries when viewed by a Student user."""
+    response = CourseResponse.model_validate(course)
+    if current_user.role == UserRole.STUDENT:
+        own_student_id = current_user.student_profile.id if current_user.student_profile else None
+        response.students = [s for s in response.students if own_student_id and s.id == own_student_id]
+    return response
 
 
 @router.post(
@@ -37,7 +47,7 @@ def create_course(
     "/",
     response_model=CourseListResponse,
     status_code=status.HTTP_200_OK,
-    summary="Get all courses with optional search and department filter",
+    summary="Get all courses with optional search, department, and teacher filter",
 )
 def get_courses(
     skip: int = Query(default=0, ge=0),
@@ -47,21 +57,25 @@ def get_courses(
         description="Search by course code, title, or instructor",
     ),
     department: str | None = Query(default=None, description="Filter by department"),
-    _: User = Depends(require_authenticated),
+    teacher_id: int | None = Query(default=None, description="Filter by assigned teacher user ID"),
+    assigned_to_me: bool = Query(default=False, description="Only return courses assigned to current teacher"),
+    current_user: User = Depends(require_authenticated),
     db: Session = Depends(get_db),
 ) -> CourseListResponse:
+    effective_teacher_id = current_user.id if assigned_to_me else teacher_id
     items, total = course_crud.list_courses(
         db=db,
         skip=skip,
         limit=limit,
         search=search,
         department=department,
+        teacher_id=effective_teacher_id,
     )
     return CourseListResponse(
         total=total,
         skip=skip,
         limit=limit,
-        items=[CourseResponse.model_validate(c) for c in items],
+        items=[_serialize_course_for_user(c, current_user) for c in items],
     )
 
 
@@ -73,11 +87,11 @@ def get_courses(
 )
 def get_course(
     course_id: int,
-    _: User = Depends(require_authenticated),
+    current_user: User = Depends(require_authenticated),
     db: Session = Depends(get_db),
 ) -> CourseResponse:
     course = course_service.get_course_or_404(db, course_id)
-    return CourseResponse.model_validate(course)
+    return _serialize_course_for_user(course, current_user)
 
 
 @router.put(
@@ -115,15 +129,15 @@ def delete_course(
     "/{course_id}/enroll",
     response_model=CourseResponse,
     status_code=status.HTTP_200_OK,
-    summary="Assign a student to a course (Administrator only)",
+    summary="Assign a student to a course (Admin or assigned Teacher)",
 )
 def enroll_student(
     course_id: int,
     payload: EnrollmentRequest,
-    _: User = Depends(require_admin),
+    current_user: User = Depends(require_staff),
     db: Session = Depends(get_db),
 ) -> CourseResponse:
-    course = course_service.assign_student(db, course_id, payload.student_id)
+    course = course_service.assign_student(db, course_id, payload.student_id, acting_user=current_user)
     return CourseResponse.model_validate(course)
 
 
@@ -131,15 +145,15 @@ def enroll_student(
     "/{course_id}/students/{student_id}",
     response_model=CourseResponse,
     status_code=status.HTTP_200_OK,
-    summary="Assign a student to a course via path parameter (Administrator only)",
+    summary="Assign a student to a course via path parameter (Admin or assigned Teacher)",
 )
 def assign_student_to_course(
     course_id: int,
     student_id: int,
-    _: User = Depends(require_admin),
+    current_user: User = Depends(require_staff),
     db: Session = Depends(get_db),
 ) -> CourseResponse:
-    course = course_service.assign_student(db, course_id, student_id)
+    course = course_service.assign_student(db, course_id, student_id, acting_user=current_user)
     return CourseResponse.model_validate(course)
 
 
@@ -147,13 +161,13 @@ def assign_student_to_course(
     "/{course_id}/students/{student_id}",
     response_model=CourseResponse,
     status_code=status.HTTP_200_OK,
-    summary="Unassign a student from a course (Administrator only)",
+    summary="Unassign a student from a course (Admin or assigned Teacher)",
 )
 def remove_student_from_course(
     course_id: int,
     student_id: int,
-    _: User = Depends(require_admin),
+    current_user: User = Depends(require_staff),
     db: Session = Depends(get_db),
 ) -> CourseResponse:
-    course = course_service.unassign_student(db, course_id, student_id)
+    course = course_service.unassign_student(db, course_id, student_id, acting_user=current_user)
     return CourseResponse.model_validate(course)

@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     APP_NAME: str = "Student Management Backend System"
     APP_VERSION: str = "1.0.0"
     DEBUG: bool = False
+    HOST: str = "0.0.0.0"
+    PORT: int = 8000
 
     # MySQL database connection components (or full DATABASE_URL override)
     DB_HOST: str = "localhost"
