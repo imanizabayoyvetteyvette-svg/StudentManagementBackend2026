@@ -9,7 +9,7 @@ from app.schemas.course import CourseCreate, CourseUpdate
 def get_course_by_id(db: Session, course_id: int) -> Course | None:
     stmt = (
         select(Course)
-        .options(selectinload(Course.students))
+        .options(selectinload(Course.students), selectinload(Course.teacher))
         .where(Course.id == course_id)
     )
     return db.scalar(stmt)
@@ -26,9 +26,12 @@ def list_courses(
     limit: int = 50,
     search: str | None = None,
     department: str | None = None,
+    teacher_id: int | None = None,
 ) -> tuple[list[Course], int]:
     """Return filtered courses and total matching count."""
     filters = []
+    if teacher_id is not None:
+        filters.append(Course.teacher_id == teacher_id)
     if search:
         pattern = f"%{search.strip()}%"
         filters.append(
@@ -46,7 +49,7 @@ def list_courses(
 
     data_stmt = (
         select(Course)
-        .options(selectinload(Course.students))
+        .options(selectinload(Course.students), selectinload(Course.teacher))
         .where(*filters)
         .order_by(Course.id.desc())
         .offset(skip)

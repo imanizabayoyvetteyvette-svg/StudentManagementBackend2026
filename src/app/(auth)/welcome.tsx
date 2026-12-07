@@ -1,13 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useState } from 'react';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { AppButton } from '@/components/AppButton';
 import { Colors } from '@/constants/Colors';
-import { API_BASE_URL } from '@/services/api';
+import { getCurrentApiBaseUrl } from '@/services/api';
 
-const FEATURES = [
+const HIGHLIGHTS = [
+  {
+    icon: 'shield-checkmark-outline' as const,
+    title: 'Role-Based Access Control',
+    desc: 'Dedicated Administrator, Teacher, and Student portals secured by JWT.',
+  },
   {
     icon: 'people-outline' as const,
     title: 'Student Directory & Profiles',
@@ -16,39 +21,42 @@ const FEATURES = [
   {
     icon: 'book-outline' as const,
     title: 'Course Catalog & Enrollments',
-    desc: 'Create academic courses and enroll or remove students in seconds.',
-  },
-  {
-    icon: 'shield-checkmark-outline' as const,
-    title: 'Role-Based Access Control',
-    desc: 'Dedicated Administrator and Student portals secured by JWT.',
+    desc: 'Live MySQL database sync via FastAPI REST backend.',
   },
 ];
 
 export default function WelcomeScreen() {
   const router = useRouter();
+  const [serverUrl, setServerUrl] = useState(getCurrentApiBaseUrl());
+
+  useFocusEffect(
+    useCallback(() => {
+      setServerUrl(getCurrentApiBaseUrl());
+    }, [])
+  );
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.container}>
-      <View style={styles.hero}>
-        <View style={styles.logoBadge}>
-          <Ionicons name="school" size={40} color="#FFFFFF" />
+    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+      <View style={styles.heroBox}>
+        <View style={styles.logoCircle}>
+          <Ionicons name="school" size={44} color="#FFFFFF" />
         </View>
+        <Text style={styles.badge}>UNIVERSITY PORTAL 2026</Text>
         <Text style={styles.title}>Student Management System</Text>
         <Text style={styles.subtitle}>
-          Manage students, courses, enrollments, and academic accounts from anywhere.
+          Manage students, courses, enrollments, and academic records seamlessly from your phone or desktop.
         </Text>
       </View>
 
-      <View style={styles.featureList}>
-        {FEATURES.map((item) => (
-          <View key={item.title} style={styles.featureCard}>
-            <View style={styles.featureIcon}>
-              <Ionicons name={item.icon} size={22} color={Colors.primary} />
+      <View style={styles.card}>
+        {HIGHLIGHTS.map((item) => (
+          <View key={item.title} style={styles.highlightRow}>
+            <View style={styles.highlightIcon}>
+              <Ionicons name={item.icon} size={20} color={Colors.primary} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.featureTitle}>{item.title}</Text>
-              <Text style={styles.featureDesc}>{item.desc}</Text>
+              <Text style={styles.highlightTitle}>{item.title}</Text>
+              <Text style={styles.highlightDesc}>{item.desc}</Text>
             </View>
           </View>
         ))}
@@ -60,11 +68,13 @@ export default function WelcomeScreen() {
           title="Create Account"
           variant="outline"
           onPress={() => router.push('/(auth)/register')}
-          style={{ marginTop: 10 }}
         />
       </View>
 
-      <Text style={styles.serverInfo}>Backend API: {API_BASE_URL}</Text>
+      <TouchableOpacity style={styles.settingsLink} onPress={() => router.push('/settings')}>
+        <Ionicons name="settings-outline" size={16} color={Colors.textMuted} />
+        <Text style={styles.settingsText}>Server: {serverUrl}</Text>
+      </TouchableOpacity>
     </ScrollView>
   );
 }
@@ -74,29 +84,40 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  container: {
+  content: {
     flexGrow: 1,
     justifyContent: 'center',
     padding: 24,
-    maxWidth: 500,
+    maxWidth: 480,
     width: '100%',
     alignSelf: 'center',
   },
-  hero: {
+  heroBox: {
     alignItems: 'center',
-    marginBottom: 28,
+    marginBottom: 24,
   },
-  logoBadge: {
-    width: 78,
-    height: 78,
+  logoCircle: {
+    width: 84,
+    height: 84,
     borderRadius: 24,
     backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
+  badge: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1,
+    color: Colors.primary,
+    backgroundColor: Colors.primaryLight,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 999,
+    marginBottom: 10,
+  },
   title: {
-    fontSize: 27,
+    fontSize: 28,
     fontWeight: '800',
     color: Colors.text,
     textAlign: 'center',
@@ -108,44 +129,51 @@ const styles = StyleSheet.create({
     marginTop: 8,
     lineHeight: 20,
   },
-  featureList: {
-    gap: 12,
-    marginBottom: 28,
-  },
-  featureCard: {
+  card: {
     backgroundColor: Colors.card,
-    borderRadius: 16,
-    padding: 14,
+    borderRadius: 20,
+    padding: 18,
     borderWidth: 1,
     borderColor: Colors.border,
+    marginBottom: 22,
+    gap: 14,
+  },
+  highlightRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 12,
   },
-  featureIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+  highlightIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     backgroundColor: Colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
   },
-  featureTitle: {
+  highlightTitle: {
     fontSize: 14,
     fontWeight: '700',
     color: Colors.text,
   },
-  featureDesc: {
+  highlightDesc: {
     fontSize: 12,
     color: Colors.textMuted,
     marginTop: 2,
+    lineHeight: 17,
   },
   actions: {
-    marginBottom: 18,
+    gap: 10,
   },
-  serverInfo: {
-    textAlign: 'center',
-    fontSize: 11,
+  settingsLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 20,
+  },
+  settingsText: {
+    fontSize: 12,
     color: Colors.textMuted,
   },
 });

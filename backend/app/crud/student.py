@@ -1,7 +1,8 @@
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models.student import Student
+from app.models.course import Course
+from app.models.student import Student, student_courses
 from app.schemas.student import StudentCreate, StudentUpdate
 
 
@@ -35,6 +36,20 @@ def get_student_by_user_id(db: Session, user_id: int) -> Student | None:
     return db.scalar(stmt)
 
 
+def is_student_assigned_to_teacher(db: Session, student_id: int, teacher_user_id: int) -> bool:
+    """Return True if the student is enrolled in at least one course taught by teacher_user_id."""
+    stmt = (
+        select(func.count(Course.id))
+        .select_from(student_courses)
+        .join(Course, Course.id == student_courses.c.course_id)
+        .where(
+            student_courses.c.student_id == student_id,
+            Course.teacher_id == teacher_user_id,
+        )
+    )
+    return int(db.scalar(stmt) or 0) > 0
+
+
 def list_students(
     db: Session,
     skip: int = 0,
@@ -43,9 +58,17 @@ def list_students(
     department: str | None = None,
     academic_year: str | None = None,
     gender: str | None = None,
+    teacher_user_id: int | None = None,
 ) -> tuple[list[Student], int]:
     """Return filtered students and total matching count."""
     filters = []
+    if teacher_user_id is not None:
+        assigned_ids = (
+            select(student_courses.c.student_id)
+            .join(Course, Course.id == student_courses.c.course_id)
+            .where(Course.teacher_id == teacher_user_id)
+        )
+        filters.append(Student.id.in_(assigned_ids))
     if search:
         pattern = f"%{search.strip()}%"
         filters.append(

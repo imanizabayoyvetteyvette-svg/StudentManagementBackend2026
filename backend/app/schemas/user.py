@@ -44,13 +44,13 @@ class UserCreate(UserBase):
 
 
 class UserUpdate(BaseModel):
-    """Payload to update an existing user."""
+    """Payload to update an existing user (Admin)."""
 
     full_name: str | None = Field(default=None, min_length=2, max_length=120)
     email: EmailStr | None = None
-    password: str | None = Field(default=None, min_length=6, max_length=72)
     role: UserRole | None = None
     is_active: bool | None = None
+    password: str | None = Field(default=None, min_length=6, max_length=72)
 
     @field_validator("full_name")
     @classmethod
@@ -71,6 +71,34 @@ class UserUpdate(BaseModel):
     @classmethod
     def normalize_optional_role(cls, value: Any) -> Any:
         return _normalize_role(value)
+
+
+class UserSelfUpdate(BaseModel):
+    """Payload for a logged-in user to update their own name or password."""
+
+    full_name: str | None = Field(default=None, min_length=2, max_length=120)
+    current_password: str | None = Field(default=None, min_length=1, max_length=72)
+    new_password: str | None = Field(default=None, min_length=6, max_length=72)
+
+    @field_validator("full_name")
+    @classmethod
+    def clean_full_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Full name must be at least 2 characters.")
+        return cleaned
+
+
+class TeacherSummary(BaseModel):
+    """Lightweight teacher summary for course assignment and dropdowns."""
+
+    id: int
+    full_name: str
+    email: str
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class UserResponse(UserBase):

@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'student';
+export type UserRole = 'admin' | 'teacher' | 'student';
 
 export interface User {
   id: number;
@@ -8,6 +8,12 @@ export interface User {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface TeacherSummary {
+  id: number;
+  full_name: string;
+  email: string;
 }
 
 export interface UserCreatePayload {
@@ -20,9 +26,15 @@ export interface UserCreatePayload {
 export interface UserUpdatePayload {
   full_name?: string;
   email?: string;
-  password?: string;
   role?: UserRole;
   is_active?: boolean;
+  password?: string;
+}
+
+export interface UserSelfUpdatePayload {
+  full_name?: string;
+  current_password?: string;
+  new_password?: string;
 }
 
 export interface TokenResponse {
@@ -89,6 +101,8 @@ export interface Course {
   credits: number;
   department: string;
   instructor?: string | null;
+  teacher_id?: number | null;
+  teacher?: TeacherSummary | null;
   created_at: string;
   updated_at: string;
   students: StudentSummary[];
@@ -101,6 +115,7 @@ export interface CoursePayload {
   credits: number;
   department: string;
   instructor?: string;
+  teacher_id?: number | null;
 }
 
 export interface PaginatedResponse<T> {
@@ -115,4 +130,19 @@ export interface HealthStatus {
   service: string;
   database: string;
   database_error?: string;
+}
+
+export interface SystemInfo {
+  app_name: string;
+  app_version: string;
+  database_dialect: string;
+  database_name: string;
+  database_connected: boolean;
+  total_users: number;
+  total_admins: number;
+  total_teachers: number;
+  total_student_users: number;
+  total_student_records: number;
+  total_courses: number;
+  total_enrollments: number;
 }

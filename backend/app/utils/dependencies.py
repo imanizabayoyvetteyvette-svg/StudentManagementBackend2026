@@ -52,4 +52,5 @@ def require_roles(*allowed_roles: UserRole) -> Callable[[User], User]:
 
 
 require_admin = require_roles(UserRole.ADMIN)
-require_authenticated = require_roles(UserRole.ADMIN, UserRole.STUDENT)
+require_staff = require_roles(UserRole.ADMIN, UserRole.TEACHER)
+require_authenticated = require_roles(UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT)

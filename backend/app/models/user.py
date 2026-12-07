@@ -6,10 +6,18 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database import Base
 
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.models.course import Course
+    from app.models.student import Student
+
+
 class UserRole(str, enum.Enum):
     """Supported application user roles."""
 
     ADMIN = "admin"
+    TEACHER = "teacher"
     STUDENT = "student"
 
 
@@ -44,4 +52,8 @@ class User(Base):
         "Student",
         back_populates="user",
         uselist=False,
+    )
+    assigned_courses: Mapped[list["Course"]] = relationship(
+        "Course",
+        back_populates="teacher",
     )

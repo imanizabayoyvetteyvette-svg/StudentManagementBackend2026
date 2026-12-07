@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -20,7 +20,8 @@ import { useAuth } from '@/context/AuthContext';
 import { getApiErrorMessage } from '@/services/api';
 
 export default function LoginScreen() {
-  const { login } = useAuth();
+  const { login, sessionNotice, clearSessionNotice } = useAuth();
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -29,6 +30,7 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     setError(null);
+    clearSessionNotice();
     if (!email.trim() || !password) {
       setError('Please enter your email and password.');
       return;
@@ -54,12 +56,17 @@ export default function LoginScreen() {
           </View>
           <Text style={styles.title}>Welcome Back</Text>
           <Text style={styles.subtitle}>
-            Sign in with your Student or Administrator account
+            Sign in with your Student, Teacher, or Administrator account
           </Text>
         </View>
 
         <View style={styles.card}>
-          {error ? <BannerNotice type="error" message={error} onDismiss={() => setError(null)} /> : null}
+          {sessionNotice ? (
+            <BannerNotice type="info" message={sessionNotice} onDismiss={clearSessionNotice} />
+          ) : null}
+          {error ? (
+            <BannerNotice type="error" message={error} onDismiss={() => setError(null)} />
+          ) : null}
 
           <AppInput
             label="Email Address"
@@ -90,6 +97,13 @@ export default function LoginScreen() {
               Create account
             </Link>
           </View>
+
+          <TouchableOpacity
+            style={styles.serverLink}
+            onPress={() => router.push('/settings')}>
+            <Ionicons name="server-outline" size={15} color={Colors.primary} />
+            <Text style={styles.serverLinkText}>Configure API Server URL</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
 
@@ -173,8 +187,20 @@ const styles = StyleSheet.create({
   },
   linkText: {
     color: Colors.primary,
-    fontWeight: '700',
     fontSize: 14,
+    fontWeight: '700',
+  },
+  serverLink: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 14,
+  },
+  serverLinkText: {
+    color: Colors.primary,
+    fontSize: 13,
+    fontWeight: '600',
   },
   modalBackdrop: {
     flex: 1,

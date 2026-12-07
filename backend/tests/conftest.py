@@ -94,3 +94,27 @@ def student_headers(client: TestClient, admin_headers: dict[str, str]) -> dict[s
         password="StudentPassword123!",
         role="student",
     )
+
+
+@pytest.fixture()
+def teacher_user_and_headers(
+    client: TestClient, admin_headers: dict[str, str]
+) -> tuple[dict, dict[str, str]]:
+    create_res = client.post(
+        "/api/users/",
+        headers=admin_headers,
+        json={
+            "full_name": "Prof. Samuel Teacher",
+            "email": "teacher@school.edu",
+            "password": "TeacherPassword123!",
+            "role": "teacher",
+        },
+    )
+    assert create_res.status_code == 201, create_res.text
+    login_res = client.post(
+        "/api/auth/login",
+        json={"email": "teacher@school.edu", "password": "TeacherPassword123!"},
+    )
+    assert login_res.status_code == 200, login_res.text
+    token = login_res.json()["access_token"]
+    return create_res.json(), {"Authorization": f"Bearer {token}"}

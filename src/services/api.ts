@@ -8,6 +8,7 @@ import {
   API_URL_OVERRIDE_KEY,
   clearAccessToken,
   getAccessToken,
+  TOKEN_STORAGE_KEY,
 } from '@/services/tokenStorage';
 import type {
   Course,
@@ -17,21 +18,28 @@ import type {
   PaginatedResponse,
   Student,
   StudentPayload,
+  SystemInfo,
+  TeacherSummary,
   TokenResponse,
   User,
   UserCreatePayload,
   UserRole,
+  UserSelfUpdatePayload,
   UserUpdatePayload,
 } from '@/types';
 
-function normalizeApiUrl(rawUrl: string): string {
+export { TOKEN_STORAGE_KEY };
+export const API_URL_STORAGE_KEY = API_URL_OVERRIDE_KEY;
+
+export function normalizeApiBaseUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  if (!trimmed) return 'http://127.0.0.1:8000/api';
   return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
 }
 
 export function resolveDefaultApiBaseUrl(): string {
   const envUrl = process.env.EXPO_PUBLIC_API_URL || 'http://127.0.0.1:8000/api';
-  let normalized = normalizeApiUrl(envUrl);
+  let normalized = normalizeApiBaseUrl(envUrl);
 
   const pointsToLoopback =
     normalized.includes('://127.0.0.1') || normalized.includes('://localhost');
@@ -55,53 +63,65 @@ export function resolveDefaultApiBaseUrl(): string {
   return normalized;
 }
 
-export let API_BASE_URL = resolveDefaultApiBaseUrl();
+export const DEFAULT_API_BASE_URL = resolveDefaultApiBaseUrl();
+export let API_BASE_URL = DEFAULT_API_BASE_URL;
+let currentApiBaseUrl = DEFAULT_API_BASE_URL;
+let unauthorizedHandler: (() => void | Promise<void>) | null = null;
 
 export const api = axios.create({
-  baseURL: API_BASE_URL,
+  baseURL: currentApiBaseUrl,
   timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
+export function getCurrentApiBaseUrl(): string {
+  return currentApiBaseUrl;
+}
+
+export function getSwaggerDocsUrl(): string {
+  return `${currentApiBaseUrl.replace(/\/api$/, '')}/docs`;
+}
+
 export async function initializeApiBaseUrl(): Promise<string> {
   try {
-    const override = await AsyncStorage.getItem(API_URL_OVERRIDE_KEY);
-    if (override && override.trim()) {
-      API_BASE_URL = normalizeApiUrl(override);
-      api.defaults.baseURL = API_BASE_URL;
-      return API_BASE_URL;
+    const saved = await AsyncStorage.getItem(API_URL_OVERRIDE_KEY);
+    if (saved && saved.trim()) {
+      currentApiBaseUrl = normalizeApiBaseUrl(saved);
+      API_BASE_URL = currentApiBaseUrl;
+      api.defaults.baseURL = currentApiBaseUrl;
+      return currentApiBaseUrl;
     }
   } catch {
     // Ignore storage read error
   }
-  API_BASE_URL = resolveDefaultApiBaseUrl();
-  api.defaults.baseURL = API_BASE_URL;
-  return API_BASE_URL;
+  currentApiBaseUrl = resolveDefaultApiBaseUrl();
+  API_BASE_URL = currentApiBaseUrl;
+  api.defaults.baseURL = currentApiBaseUrl;
+  return currentApiBaseUrl;
 }
 
-export async function setCustomApiBaseUrl(customUrl: string | null): Promise<string> {
-  if (!customUrl || !customUrl.trim()) {
+export async function setCustomApiBaseUrl(url: string | null): Promise<string> {
+  if (!url || !url.trim()) {
     await AsyncStorage.removeItem(API_URL_OVERRIDE_KEY);
-    API_BASE_URL = resolveDefaultApiBaseUrl();
+    currentApiBaseUrl = resolveDefaultApiBaseUrl();
   } else {
-    API_BASE_URL = normalizeApiUrl(customUrl);
-    await AsyncStorage.setItem(API_URL_OVERRIDE_KEY, API_BASE_URL);
+    currentApiBaseUrl = normalizeApiBaseUrl(url);
+    await AsyncStorage.setItem(API_URL_OVERRIDE_KEY, currentApiBaseUrl);
   }
-  api.defaults.baseURL = API_BASE_URL;
-  return API_BASE_URL;
+  API_BASE_URL = currentApiBaseUrl;
+  api.defaults.baseURL = currentApiBaseUrl;
+  return currentApiBaseUrl;
 }
 
-type UnauthorizedListener = () => void;
-let unauthorizedListener: UnauthorizedListener | null = null;
-
-export function setUnauthorizedListener(listener: UnauthorizedListener | null): void {
-  unauthorizedListener = listener;
+export function registerUnauthorizedHandler(handler: (() => void | Promise<void>) | null): void {
+  unauthorizedHandler = handler;
 }
 
 api.interceptors.request.use(
   async (config) => {
+    config.baseURL = currentApiBaseUrl;
     try {
       const token = await getAccessToken();
       if (token) {
@@ -124,8 +144,8 @@ api.interceptors.response.use(
         requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
       if (!isAuthAttempt) {
         await clearAccessToken();
-        if (unauthorizedListener) {
-          unauthorizedListener();
+        if (unauthorizedHandler) {
+          await unauthorizedHandler();
         }
       }
     }
@@ -154,7 +174,7 @@ export function getApiErrorMessage(error: unknown, fallback = 'Something went wr
     }
   }
   if (!error.response) {
-    return `Cannot reach backend at ${API_BASE_URL}. Ensure FastAPI is running and check network settings.`;
+    return `Cannot reach backend at ${currentApiBaseUrl}. Check that FastAPI is running and your phone is on the same Wi-Fi network.`;
   }
   return fallback;
 }
@@ -162,6 +182,10 @@ export function getApiErrorMessage(error: unknown, fallback = 'Something went wr
 export const systemApi = {
   health: async (): Promise<HealthStatus> => {
     const res = await api.get<HealthStatus>('/health');
+    return res.data;
+  },
+  getInfo: async (): Promise<SystemInfo> => {
+    const res = await api.get<SystemInfo>('/system/info');
     return res.data;
   },
 };
@@ -192,12 +216,22 @@ export const authApi = {
 };
 
 export const usersApi = {
-  list: async (params?: { skip?: number; limit?: number }): Promise<User[]> => {
+  list: async (params?: {
+    role?: UserRole;
+    search?: string;
+    is_active?: boolean;
+    skip?: number;
+    limit?: number;
+  }): Promise<User[]> => {
     const res = await api.get<User[]>('/users/', { params });
     return res.data;
   },
   getById: async (id: number): Promise<User> => {
     const res = await api.get<User>(`/users/${id}`);
+    return res.data;
+  },
+  listTeachers: async (): Promise<TeacherSummary[]> => {
+    const res = await api.get<TeacherSummary[]>('/users/teachers');
     return res.data;
   },
   create: async (payload: UserCreatePayload): Promise<User> => {
@@ -206,6 +240,10 @@ export const usersApi = {
   },
   update: async (id: number, payload: UserUpdatePayload): Promise<User> => {
     const res = await api.put<User>(`/users/${id}`, payload);
+    return res.data;
+  },
+  updateMe: async (payload: UserSelfUpdatePayload): Promise<User> => {
+    const res = await api.put<User>('/users/me', payload);
     return res.data;
   },
   remove: async (id: number): Promise<void> => {
@@ -254,6 +292,8 @@ export const coursesApi = {
   list: async (params?: {
     search?: string;
     department?: string;
+    teacher_id?: number;
+    assigned_to_me?: boolean;
     skip?: number;
     limit?: number;
   }): Promise<PaginatedResponse<Course>> => {

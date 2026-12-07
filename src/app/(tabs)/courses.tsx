@@ -19,20 +19,26 @@ import { coursesApi, getApiErrorMessage } from '@/services/api';
 import type { Course, CoursePayload } from '@/types';
 
 export default function CoursesScreen() {
-  const { isAdmin } = useAuth();
+  const { token, isAdmin, isTeacher } = useAuth();
   const router = useRouter();
   const [courses, setCourses] = useState<Course[]>([]);
   const [search, setSearch] = useState('');
+  const [onlyAssigned, setOnlyAssigned] = useState(false);
   const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadCourses = useCallback(async () => {
+    if (!token) {
+      setLoading(false);
+      return;
+    }
     setError(null);
     setLoading(true);
     try {
       const res = await coursesApi.list({
         search: search.trim() || undefined,
+        assigned_to_me: isTeacher && onlyAssigned ? true : undefined,
         limit: 100,
       });
       setCourses(res.items);
@@ -41,7 +47,7 @@ export default function CoursesScreen() {
     } finally {
       setLoading(false);
     }
-  }, [search]);
+  }, [isTeacher, onlyAssigned, search, token]);
 
   useFocusEffect(
     useCallback(() => {
@@ -72,6 +78,24 @@ export default function CoursesScreen() {
             />
           ) : null}
         </View>
+        {isTeacher ? (
+          <View style={styles.filterChips}>
+            <TouchableOpacity
+              style={[styles.chip, !onlyAssigned && styles.chipActive]}
+              onPress={() => setOnlyAssigned(false)}>
+              <Text style={[styles.chipText, !onlyAssigned && styles.chipTextActive]}>
+                All Courses
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.chip, onlyAssigned && styles.chipActive]}
+              onPress={() => setOnlyAssigned(true)}>
+              <Text style={[styles.chipText, onlyAssigned && styles.chipTextActive]}>
+                Assigned to Me
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
       </View>
 
       {error ? <Text style={styles.errorBox}>{error}</Text> : null}
@@ -111,7 +135,11 @@ export default function CoursesScreen() {
               <Text style={styles.title}>{item.title}</Text>
               <Text style={styles.meta}>
                 {item.department}
-                {item.instructor ? ` · ${item.instructor}` : ''}
+                {item.teacher?.full_name
+                  ? ` · ${item.teacher.full_name}`
+                  : item.instructor
+                    ? ` · ${item.instructor}`
+                    : ''}
               </Text>
               <Text style={styles.meta}>Enrolled students: {item.students.length}</Text>
             </TouchableOpacity>
@@ -143,6 +171,32 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  filterChips: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.background,
+  },
+  chipActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
+  },
+  chipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textMuted,
+  },
+  chipTextActive: {
+    color: Colors.primaryDark,
+    fontWeight: '700',
+  },
   errorBox: {
     backgroundColor: Colors.dangerLight,
     color: Colors.danger,
@@ -170,11 +224,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.textMuted,
     marginTop: 4,
+    textAlign: 'center',
   },
   card: {
     backgroundColor: Colors.card,
     borderRadius: 14,
-    padding: 14,
+    padding: 16,
     borderWidth: 1,
     borderColor: Colors.border,
     marginBottom: 10,
@@ -183,7 +238,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   codeBadge: {
     backgroundColor: Colors.secondaryLight,
@@ -198,7 +253,7 @@ const styles = StyleSheet.create({
   },
   credits: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
     color: Colors.textMuted,
   },
   title: {
@@ -207,7 +262,7 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   meta: {
-    fontSize: 12,
+    fontSize: 13,
     color: Colors.textMuted,
     marginTop: 3,
   },

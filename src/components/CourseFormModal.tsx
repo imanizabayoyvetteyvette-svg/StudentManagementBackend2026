@@ -4,8 +4,8 @@ import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'rea
 import { AppButton } from '@/components/AppButton';
 import { AppInput } from '@/components/AppInput';
 import { Colors } from '@/constants/Colors';
-import { getApiErrorMessage } from '@/services/api';
-import type { Course, CoursePayload } from '@/types';
+import { getApiErrorMessage, usersApi } from '@/services/api';
+import type { Course, CoursePayload, TeacherSummary } from '@/types';
 
 interface CourseFormModalProps {
   visible: boolean;
@@ -26,29 +26,48 @@ export function CourseFormModal({
   const [credits, setCredits] = useState('3');
   const [department, setDepartment] = useState('');
   const [instructor, setInstructor] = useState('');
+  const [teacherId, setTeacherId] = useState<number | null>(null);
+  const [teachers, setTeachers] = useState<TeacherSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (visible) {
-      setError(null);
-      if (initialCourse) {
-        setCourseCode(initialCourse.course_code);
-        setTitle(initialCourse.title);
-        setDescription(initialCourse.description || '');
-        setCredits(String(initialCourse.credits));
-        setDepartment(initialCourse.department);
-        setInstructor(initialCourse.instructor || '');
-      } else {
-        setCourseCode('');
-        setTitle('');
-        setDescription('');
-        setCredits('3');
-        setDepartment('');
-        setInstructor('');
-      }
+    if (!visible) return;
+    setError(null);
+    if (initialCourse) {
+      setCourseCode(initialCourse.course_code);
+      setTitle(initialCourse.title);
+      setDescription(initialCourse.description || '');
+      setCredits(String(initialCourse.credits));
+      setDepartment(initialCourse.department);
+      setInstructor(initialCourse.instructor || '');
+      setTeacherId(initialCourse.teacher_id ?? null);
+    } else {
+      setCourseCode('');
+      setTitle('');
+      setDescription('');
+      setCredits('3');
+      setDepartment('');
+      setInstructor('');
+      setTeacherId(null);
     }
+
+    usersApi
+      .listTeachers()
+      .then(setTeachers)
+      .catch(() => setTeachers([]));
   }, [initialCourse, visible]);
+
+  const handleSelectTeacher = (teacher: TeacherSummary | null) => {
+    if (!teacher) {
+      setTeacherId(null);
+      return;
+    }
+    setTeacherId(teacher.id);
+    if (!instructor.trim()) {
+      setInstructor(teacher.full_name);
+    }
+  };
 
   const handleSave = async () => {
     setError(null);
@@ -71,6 +90,7 @@ export function CourseFormModal({
         credits: parsedCredits,
         department: department.trim(),
         instructor: instructor.trim() || undefined,
+        teacher_id: teacherId,
       });
       onClose();
     } catch (err) {
@@ -93,7 +113,7 @@ export function CourseFormModal({
             </TouchableOpacity>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {error ? <Text style={styles.errorBox}>{error}</Text> : null}
 
             <AppInput
@@ -122,8 +142,34 @@ export function CourseFormModal({
               keyboardType="number-pad"
               placeholder="3"
             />
+
+            {teachers.length > 0 ? (
+              <View style={styles.teacherBox}>
+                <Text style={styles.fieldLabel}>Assign Teacher (Optional)</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  <TouchableOpacity
+                    style={[styles.chip, teacherId === null && styles.chipActive]}
+                    onPress={() => handleSelectTeacher(null)}>
+                    <Text style={[styles.chipText, teacherId === null && styles.chipTextActive]}>
+                      Unassigned
+                    </Text>
+                  </TouchableOpacity>
+                  {teachers.map((t) => (
+                    <TouchableOpacity
+                      key={t.id}
+                      style={[styles.chip, teacherId === t.id && styles.chipActive]}
+                      onPress={() => handleSelectTeacher(t)}>
+                      <Text style={[styles.chipText, teacherId === t.id && styles.chipTextActive]}>
+                        {t.full_name}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            ) : null}
+
             <AppInput
-              label="Instructor (Optional)"
+              label="Instructor Display Name (Optional)"
               value={instructor}
               onChangeText={setInstructor}
               placeholder="Dr. Samuel N."
@@ -162,13 +208,13 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
-    maxHeight: '88%',
+    maxHeight: '90%',
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   title: {
     fontSize: 18,
@@ -176,9 +222,9 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   closeText: {
-    fontSize: 15,
-    fontWeight: '600',
     color: Colors.primary,
+    fontWeight: '600',
+    fontSize: 15,
   },
   errorBox: {
     backgroundColor: Colors.dangerLight,
@@ -188,5 +234,36 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     fontSize: 13,
     fontWeight: '600',
+  },
+  teacherBox: {
+    marginBottom: 12,
+  },
+  fieldLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.text,
+    marginBottom: 6,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.card,
+    marginRight: 8,
+  },
+  chipActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
+  },
+  chipText: {
+    fontSize: 13,
+    color: Colors.textMuted,
+    fontWeight: '600',
+  },
+  chipTextActive: {
+    color: Colors.primaryDark,
+    fontWeight: '700',
   },
 });

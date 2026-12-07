@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.crud import student as student_crud
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.course import MessageResponse
 from app.schemas.student import (
     CourseSummary,
@@ -12,7 +12,7 @@ from app.schemas.student import (
     StudentUpdate,
 )
 from app.services import student_service
-from app.utils.dependencies import require_admin, require_authenticated
+from app.utils.dependencies import require_admin, require_authenticated, require_staff
 from database import get_db
 
 router = APIRouter()
@@ -37,7 +37,7 @@ def create_student(
     "/",
     response_model=StudentListResponse,
     status_code=status.HTTP_200_OK,
-    summary="List, search, and filter students",
+    summary="List, search, and filter students (Admin sees all; Teacher sees assigned students)",
 )
 def get_students(
     skip: int = Query(default=0, ge=0),
@@ -49,9 +49,10 @@ def get_students(
     department: str | None = Query(default=None, description="Filter by department"),
     academic_year: str | None = Query(default=None, description="Filter by academic year"),
     gender: str | None = Query(default=None, description="Filter by gender (Male, Female, Other)"),
-    _: User = Depends(require_authenticated),
+    current_user: User = Depends(require_staff),
     db: Session = Depends(get_db),
 ) -> StudentListResponse:
+    teacher_scope_id = current_user.id if current_user.role == UserRole.TEACHER else None
     items, total = student_crud.list_students(
         db=db,
         skip=skip,
@@ -60,6 +61,7 @@ def get_students(
         department=department,
         academic_year=academic_year,
         gender=gender,
+        teacher_user_id=teacher_scope_id,
     )
     return StudentListResponse(
         total=total,
@@ -98,14 +100,15 @@ def get_my_student_profile(
     "/{student_id}",
     response_model=StudentResponse,
     status_code=status.HTTP_200_OK,
-    summary="Get a student by ID",
+    summary="Get a student by ID (Admin, assigned Teacher, or own Student)",
 )
 def get_student(
     student_id: int,
-    _: User = Depends(require_authenticated),
+    current_user: User = Depends(require_authenticated),
     db: Session = Depends(get_db),
 ) -> StudentResponse:
     student = student_service.get_student_or_404(db, student_id)
+    student_service.ensure_can_access_student(db, current_user, student)
     return StudentResponse.model_validate(student)
 
 
@@ -113,14 +116,21 @@ def get_student(
     "/{student_id}",
     response_model=StudentResponse,
     status_code=status.HTTP_200_OK,
-    summary="Update student information (Administrator only)",
+    summary="Update student information (Admin or assigned Teacher)",
 )
 def update_student(
     student_id: int,
     payload: StudentUpdate,
-    _: User = Depends(require_admin),
+    current_user: User = Depends(require_staff),
     db: Session = Depends(get_db),
 ) -> StudentResponse:
+    existing = student_service.get_student_or_404(db, student_id)
+    student_service.ensure_can_modify_student(db, current_user, existing)
+    if current_user.role == UserRole.TEACHER and "user_id" in payload.model_fields_set:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only administrators can change student account linkage.",
+        )
     student = student_service.update_student_record(db, student_id, payload)
     return StudentResponse.model_validate(student)
 
@@ -148,8 +158,9 @@ def delete_student(
 )
 def get_student_courses(
     student_id: int,
-    _: User = Depends(require_authenticated),
+    current_user: User = Depends(require_authenticated),
     db: Session = Depends(get_db),
 ) -> list[CourseSummary]:
     student = student_service.get_student_or_404(db, student_id)
+    student_service.ensure_can_access_student(db, current_user, student)
     return [CourseSummary.model_validate(c) for c in student.courses]

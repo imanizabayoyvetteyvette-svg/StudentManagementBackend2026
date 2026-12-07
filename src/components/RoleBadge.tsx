@@ -4,13 +4,29 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Colors } from '@/constants/Colors';
 import type { UserRole } from '@/types';
 
+const ROLE_LABELS: Record<UserRole, string> = {
+  admin: 'Administrator',
+  teacher: 'Teacher',
+  student: 'Student',
+};
+
 export function RoleBadge({ role }: { role: UserRole }) {
-  const isAdmin = role === 'admin';
+  const bgStyle =
+    role === 'admin'
+      ? styles.adminBg
+      : role === 'teacher'
+        ? styles.teacherBg
+        : styles.studentBg;
+  const textStyle =
+    role === 'admin'
+      ? styles.adminText
+      : role === 'teacher'
+        ? styles.teacherText
+        : styles.studentText;
+
   return (
-    <View style={[styles.badge, isAdmin ? styles.adminBg : styles.studentBg]}>
-      <Text style={[styles.text, isAdmin ? styles.adminText : styles.studentText]}>
-        {isAdmin ? 'Administrator' : 'Student'}
-      </Text>
+    <View style={[styles.badge, bgStyle]}>
+      <Text style={[styles.text, textStyle]}>{ROLE_LABELS[role] || role}</Text>
     </View>
   );
 }
@@ -25,6 +41,9 @@ const styles = StyleSheet.create({
   adminBg: {
     backgroundColor: Colors.primaryLight,
   },
+  teacherBg: {
+    backgroundColor: Colors.warningLight,
+  },
   studentBg: {
     backgroundColor: Colors.secondaryLight,
   },
@@ -34,6 +53,9 @@ const styles = StyleSheet.create({
   },
   adminText: {
     color: Colors.primaryDark,
+  },
+  teacherText: {
+    color: Colors.warning,
   },
   studentText: {
     color: Colors.secondary,
