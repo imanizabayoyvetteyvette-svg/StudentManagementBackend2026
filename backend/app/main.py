@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import OperationalError, ProgrammingError, SQLAlchemyError
 
 import app.models  # noqa: F401 - ensure all ORM models are registered
 from app.routers import auth, courses, students, users
@@ -16,16 +16,25 @@ from database import engine
 logger = logging.getLogger("studentmanagementbackend")
 
 
+def _check_database_health() -> tuple[bool, str | None]:
+    """Verify non-destructive database connectivity."""
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        return True, None
+    except SQLAlchemyError as exc:
+        return False, str(exc.__class__.__name__)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     """Verify database connectivity non-destructively on startup."""
     logger.info("Starting %s v%s", settings.APP_NAME, settings.APP_VERSION)
-    try:
-        with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
+    ok, err = _check_database_health()
+    if ok:
         logger.info("Database connection verified (%s).", engine.dialect.name)
-    except SQLAlchemyError as exc:
-        logger.warning("Database connection check failed on startup: %s", exc)
+    else:
+        logger.warning("Database connection check failed on startup: %s", err)
     yield
     logger.info("Shutting down %s", settings.APP_NAME)
 
@@ -51,6 +60,34 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(OperationalError)
+async def db_operational_error_handler(_: Request, exc: OperationalError) -> JSONResponse:
+    logger.exception("Database connection/operational error: %s", exc)
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={
+            "detail": (
+                "Database connection failed. Verify DB_HOST, DB_USER, DB_PASSWORD, and DB_NAME "
+                "in backend/.env and ensure MySQL is running."
+            )
+        },
+    )
+
+
+@app.exception_handler(ProgrammingError)
+async def db_programming_error_handler(_: Request, exc: ProgrammingError) -> JSONResponse:
+    logger.exception("Database schema/programming error: %s", exc)
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={
+            "detail": (
+                "Database schema is not initialized or invalid. "
+                "Ensure student_management_db exists and run 'alembic upgrade head'."
+            )
+        },
+    )
 
 
 @app.exception_handler(SQLAlchemyError)
@@ -84,8 +121,16 @@ def root() -> dict[str, str]:
 @app.get("/health", tags=["Health"])
 @app.get("/api/health", tags=["Health"])
 def health_check() -> dict[str, str]:
-    """API health check endpoint."""
-    return {"status": "ok", "service": "studentmanagementbackend"}
+    """API and database health check endpoint."""
+    db_ok, db_err = _check_database_health()
+    payload: dict[str, str] = {
+        "status": "ok",
+        "service": "studentmanagementbackend",
+        "database": "connected" if db_ok else "unavailable",
+    }
+    if db_err and settings.DEBUG:
+        payload["database_error"] = db_err
+    return payload
 
 
 @app.get("/docs", include_in_schema=False)

@@ -12,6 +12,7 @@ import {
 
 import { AppButton } from '@/components/AppButton';
 import { AppInput } from '@/components/AppInput';
+import { BannerNotice } from '@/components/BannerNotice';
 import { Colors } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
 import { getApiErrorMessage } from '@/services/api';
@@ -22,14 +23,27 @@ export default function RegisterScreen() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [role, setRole] = useState<UserRole>('student');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleRegister = async () => {
     setError(null);
-    if (!fullName.trim() || !email.trim() || password.length < 6) {
-      setError('Enter your full name, a valid email, and a password (min 6 characters).');
+    if (!fullName.trim() || fullName.trim().length < 2) {
+      setError('Full name must be at least 2 characters.');
+      return;
+    }
+    if (!email.trim() || !email.includes('@')) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.');
       return;
     }
     setLoading(true);
@@ -51,7 +65,7 @@ export default function RegisterScreen() {
         <Text style={styles.subtitle}>Join the Student Management System</Text>
 
         <View style={styles.card}>
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          {error ? <BannerNotice type="error" message={error} onDismiss={() => setError(null)} /> : null}
 
           <AppInput
             label="Full Name"
@@ -77,6 +91,14 @@ export default function RegisterScreen() {
             isPassword
           />
 
+          <AppInput
+            label="Confirm Password"
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+            placeholder="Re-enter your password"
+            isPassword
+          />
+
           <Text style={styles.roleLabel}>Account Role</Text>
           <View style={styles.roleRow}>
             {(['student', 'admin'] as const).map((item) => (
@@ -91,7 +113,7 @@ export default function RegisterScreen() {
             ))}
           </View>
           <Text style={styles.roleHint}>
-            Note: Public administrator registration is permitted only for the initial system setup.
+            Note: Public administrator registration is permitted only for initial system setup.
           </Text>
 
           <AppButton title="Create Account" onPress={handleRegister} loading={loading} />
@@ -140,15 +162,6 @@ const styles = StyleSheet.create({
     padding: 20,
     borderWidth: 1,
     borderColor: Colors.border,
-  },
-  errorText: {
-    backgroundColor: Colors.dangerLight,
-    color: Colors.danger,
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 14,
-    fontSize: 13,
-    fontWeight: '600',
   },
   roleLabel: {
     fontSize: 13,

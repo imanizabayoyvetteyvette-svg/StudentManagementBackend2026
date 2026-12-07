@@ -40,8 +40,11 @@ def create_user(db: Session, payload: UserCreate) -> User:
 
 def update_user(db: Session, user: User, payload: UserUpdate) -> User:
     updates = payload.model_dump(exclude_unset=True)
+    new_password = updates.pop("password", None)
     for field, value in updates.items():
         setattr(user, field, value)
+    if new_password:
+        user.hashed_password = hash_password(new_password)
     db.commit()
     db.refresh(user)
     return user

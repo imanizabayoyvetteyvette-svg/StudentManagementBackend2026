@@ -10,6 +10,21 @@ export interface User {
   updated_at: string;
 }
 
+export interface UserCreatePayload {
+  full_name: string;
+  email: string;
+  password: string;
+  role: UserRole;
+}
+
+export interface UserUpdatePayload {
+  full_name?: string;
+  email?: string;
+  password?: string;
+  role?: UserRole;
+  is_active?: boolean;
+}
+
 export interface TokenResponse {
   access_token: string;
   token_type: string;
@@ -63,6 +78,7 @@ export interface StudentPayload {
   address: string;
   department: string;
   academic_year: string;
+  user_id?: number | null;
 }
 
 export interface Course {
@@ -92,4 +108,11 @@ export interface PaginatedResponse<T> {
   skip: number;
   limit: number;
   items: T[];
+}
+
+export interface HealthStatus {
+  status: string;
+  service: string;
+  database: string;
+  database_error?: string;
 }

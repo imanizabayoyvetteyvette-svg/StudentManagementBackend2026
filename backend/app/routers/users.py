@@ -96,6 +96,13 @@ def update_user_account(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"User with ID {user_id} not found.",
         )
+    if payload.email is not None and payload.email != user.email:
+        existing = user_crud.get_user_by_email(db, payload.email)
+        if existing and existing.id != user.id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A user with this email already exists.",
+            )
     updated = user_crud.update_user(db, user, payload)
     return UserResponse.model_validate(updated)
 

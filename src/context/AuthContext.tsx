@@ -1,7 +1,15 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
-import { authApi, TOKEN_STORAGE_KEY } from '@/services/api';
+import {
+  authApi,
+  initializeApiBaseUrl,
+  setUnauthorizedListener,
+} from '@/services/api';
+import {
+  clearAccessToken,
+  getAccessToken,
+  saveAccessToken,
+} from '@/services/tokenStorage';
 import type { User, UserRole } from '@/types';
 
 interface AuthContextValue {
@@ -28,13 +36,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   const logout = useCallback(async () => {
-    await AsyncStorage.removeItem(TOKEN_STORAGE_KEY);
+    await clearAccessToken();
     setToken(null);
     setUser(null);
   }, []);
 
   const refreshUser = useCallback(async () => {
-    const storedToken = await AsyncStorage.getItem(TOKEN_STORAGE_KEY);
+    const storedToken = await getAccessToken();
     if (!storedToken) {
       setToken(null);
       setUser(null);
@@ -46,8 +54,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const restoreSession = async () => {
+    setUnauthorizedListener(() => {
+      void logout();
+    });
+    return () => setUnauthorizedListener(null);
+  }, [logout]);
+
+  useEffect(() => {
+    const bootstrap = async () => {
       try {
+        await initializeApiBaseUrl();
         await refreshUser();
       } catch {
         await logout();
@@ -55,12 +71,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsLoading(false);
       }
     };
-    void restoreSession();
+    void bootstrap();
   }, [logout, refreshUser]);
 
   const login = async (email: string, password: string) => {
     const res = await authApi.login(email.trim().toLowerCase(), password);
-    await AsyncStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+    await saveAccessToken(res.access_token);
     setToken(res.access_token);
     setUser(res.user);
   };
@@ -71,8 +87,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     password: string,
     role: UserRole = 'student'
   ) => {
-    const res = await authApi.register(fullName.trim(), email.trim().toLowerCase(), password, role);
-    await AsyncStorage.setItem(TOKEN_STORAGE_KEY, res.access_token);
+    const res = await authApi.register(
+      fullName.trim(),
+      email.trim().toLowerCase(),
+      password,
+      role
+    );
+    await saveAccessToken(res.access_token);
     setToken(res.access_token);
     setUser(res.user);
   };

@@ -3,15 +3,18 @@ import { Link } from 'expo-router';
 import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Modal,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
 
 import { AppButton } from '@/components/AppButton';
 import { AppInput } from '@/components/AppInput';
+import { BannerNotice } from '@/components/BannerNotice';
 import { Colors } from '@/constants/Colors';
 import { useAuth } from '@/context/AuthContext';
 import { getApiErrorMessage } from '@/services/api';
@@ -22,6 +25,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [helpVisible, setHelpVisible] = useState(false);
 
   const handleLogin = async () => {
     setError(null);
@@ -48,14 +52,14 @@ export default function LoginScreen() {
           <View style={styles.iconCircle}>
             <Ionicons name="school" size={34} color="#FFFFFF" />
           </View>
-          <Text style={styles.title}>Student Management</Text>
+          <Text style={styles.title}>Welcome Back</Text>
           <Text style={styles.subtitle}>
-            Sign in to access students, courses, and academic records
+            Sign in with your Student or Administrator account
           </Text>
         </View>
 
         <View style={styles.card}>
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          {error ? <BannerNotice type="error" message={error} onDismiss={() => setError(null)} /> : null}
 
           <AppInput
             label="Email Address"
@@ -74,6 +78,10 @@ export default function LoginScreen() {
             isPassword
           />
 
+          <TouchableOpacity onPress={() => setHelpVisible(true)} style={styles.forgotLinkWrap}>
+            <Text style={styles.forgotLink}>Forgot password?</Text>
+          </TouchableOpacity>
+
           <AppButton title="Sign In" onPress={handleLogin} loading={loading} style={{ marginTop: 6 }} />
 
           <View style={styles.footerRow}>
@@ -84,6 +92,19 @@ export default function LoginScreen() {
           </View>
         </View>
       </ScrollView>
+
+      <Modal visible={helpVisible} transparent animationType="fade" onRequestClose={() => setHelpVisible(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Password Reset</Text>
+            <Text style={styles.modalBody}>
+              Self-service email password reset is not configured on this backend. Please ask an
+              Administrator to update your password from the User Management screen.
+            </Text>
+            <AppButton title="Got It" onPress={() => setHelpVisible(false)} />
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -103,7 +124,7 @@ const styles = StyleSheet.create({
   },
   brandBox: {
     alignItems: 'center',
-    marginBottom: 28,
+    marginBottom: 24,
   },
   iconCircle: {
     width: 68,
@@ -132,14 +153,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
-  errorText: {
-    backgroundColor: Colors.dangerLight,
-    color: Colors.danger,
-    padding: 12,
-    borderRadius: 10,
-    marginBottom: 14,
+  forgotLinkWrap: {
+    alignSelf: 'flex-end',
+    marginBottom: 8,
+  },
+  forgotLink: {
     fontSize: 13,
     fontWeight: '600',
+    color: Colors.primary,
   },
   footerRow: {
     flexDirection: 'row',
@@ -154,5 +175,31 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     fontWeight: '700',
     fontSize: 14,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    backgroundColor: Colors.card,
+    borderRadius: 18,
+    padding: 20,
+    maxWidth: 420,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: Colors.text,
+    marginBottom: 8,
+  },
+  modalBody: {
+    fontSize: 14,
+    color: Colors.textMuted,
+    lineHeight: 20,
+    marginBottom: 16,
   },
 });

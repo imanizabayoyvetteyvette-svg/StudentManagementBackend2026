@@ -81,6 +81,12 @@ def get_my_student_profile(
 ) -> StudentResponse:
     student = student_crud.get_student_by_user_id(db, current_user.id)
     if not student:
+        by_email = student_crud.get_student_by_email(db, current_user.email)
+        if by_email and by_email.user_id is None:
+            by_email.user_id = current_user.id
+            db.commit()
+            student = student_crud.get_student_by_id(db, by_email.id)
+    if not student:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No student profile is linked to this user account.",

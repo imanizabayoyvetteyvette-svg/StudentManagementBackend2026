@@ -111,3 +111,24 @@ def test_student_validation_rejects_invalid_inputs(
     }
     res = client.post("/api/students/", json=invalid_payload, headers=admin_headers)
     assert res.status_code == 422
+
+
+def test_student_me_links_by_matching_email(
+    client: TestClient,
+    admin_headers: dict[str, str],
+    student_headers: dict[str, str],
+):
+    # Create student profile matching Jane Student's email (jane.student@school.edu)
+    profile_payload = {
+        **SAMPLE_STUDENT,
+        "first_name": "Jane",
+        "last_name": "Student",
+        "registration_number": "REG-2026-JANE",
+        "email": "jane.student@school.edu",
+    }
+    res = client.post("/api/students/", json=profile_payload, headers=admin_headers)
+    assert res.status_code == 201
+
+    me_res = client.get("/api/students/me", headers=student_headers)
+    assert me_res.status_code == 200
+    assert me_res.json()["registration_number"] == "REG-2026-JANE"

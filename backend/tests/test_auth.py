@@ -96,6 +96,42 @@ def test_role_based_user_management(
     )
     assert create_admin_res.status_code == 201
     assert create_admin_res.json()["role"] == "admin"
+    second_id = create_admin_res.json()["id"]
+
+    # Admin can update user details, role, and password
+    upd_res = client.put(
+        f"/api/users/{second_id}",
+        headers=admin_headers,
+        json={
+            "full_name": "Updated Admin",
+            "email": "admin2.updated@school.edu",
+            "role": "student",
+            "is_active": True,
+            "password": "NewPassword456",
+        },
+    )
+    assert upd_res.status_code == 200
+    assert upd_res.json()["full_name"] == "Updated Admin"
+    assert upd_res.json()["role"] == "student"
+
+    # Login with new email & password works
+    relogin = client.post(
+        "/api/auth/login",
+        json={"email": "admin2.updated@school.edu", "password": "NewPassword456"},
+    )
+    assert relogin.status_code == 200
+
+    # Duplicate email on user update is rejected
+    dup_upd = client.put(
+        f"/api/users/{second_id}",
+        headers=admin_headers,
+        json={"email": "admin@school.edu"},
+    )
+    assert dup_upd.status_code == 409
+
+    # Admin can delete another user
+    del_res = client.delete(f"/api/users/{second_id}", headers=admin_headers)
+    assert del_res.status_code == 200
 
 
 def test_docs_and_health_endpoints(client: TestClient):
